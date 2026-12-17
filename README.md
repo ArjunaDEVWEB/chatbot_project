@@ -18,6 +18,7 @@ It uses **Google Gemini**, but the same ideas apply to any AI provider (OpenAI, 
 - How to **stream** replies so text appears word by word, like ChatGPT
 - How to **safely display** AI output (Markdown and code) without security holes
 - How to handle real-world problems: errors, timeouts, rate limits and the Stop button
+- How to **edit** a sent message and **regenerate** a reply, just by changing the conversation history
 
 ---
 
@@ -130,6 +131,27 @@ But AI output is **untrusted text**. It could contain HTML like `<img src=x oner
 | Wrong API key or model name        | The user sees a clear error, and the details are logged on the server   |
 | Server unreachable                 | The status in the header shows "Offline", and the user can retry        |
 
+### 7. Editing a message and regenerating a reply
+
+Because the AI is stateless (see concept 2), the conversation is just an array that **the frontend owns**. Changing the past only means changing that array and asking again. The server needs no changes.
+
+- **Regenerate** (under the newest reply): removes the last reply from the array and sends the same question again, with the same history. The AI usually answers differently each time, because it picks words with some randomness.
+- **Edit** (under any of your messages): opens the message in a small editor. When you press **Send**, everything from that message onward is removed, and your new text is sent as if you had just typed it. Press **Esc** or **Cancel** to leave without changes.
+
+```js
+// Regenerate: drop the last reply, ask the same question again.
+conversation.pop();
+requestReply(question.content, historyBefore(questionIndex));
+
+// Edit: cut the conversation back to before the edited message, then send the new text.
+conversation = conversation.slice(0, index);
+submitMessage(newText);
+```
+
+See `regenerate()`, `startEdit()` and `historyBefore()` in [`frontend/script.js`](frontend/script.js). Both buttons are hidden while a reply is still being written, and only the newest reply has a Regenerate button.
+
+> **Note:** the old reply (or the messages after an edit) are replaced, not kept. If the new request fails, use **Retry**.
+
 ---
 
 ## Run it yourself
@@ -209,7 +231,7 @@ Always check the provider's official documentation for its current SDK usage and
 
 1. **Change the personality.** Edit the system instruction to make a tutor, a translator or a customer-service bot.
 2. **Try different models.** Change `GEMINI_MODEL` in `.env` and compare speed and quality.
-3. **Add a "Regenerate" button** that asks again for a different answer.
+3. **Keep every version.** Edit and Regenerate currently replace the old reply. Store each version instead, and add `‹ 1/2 ›` arrows to switch between them.
 4. **Show token usage.** The API response includes usage numbers; log them to see what each message costs.
 5. **Switch providers** by following the section above.
 6. **Answer from your own documents.** Put a small FAQ into the system instruction and see how the bot uses it.

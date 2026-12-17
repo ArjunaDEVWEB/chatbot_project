@@ -72,6 +72,7 @@
   let streamingAvailable = true; // set to false if the backend has no /stream route
   let markdown = null;           // { marked, DOMPurify, hljs } once the libraries load
   const messageText = new WeakMap(); // bot <li> -> its raw reply text (for re-rendering)
+  const messageData = new WeakMap(); // <li> -> its entry in `conversation` (for Edit and Regenerate)
 
   // ------------------------------------------------------------------ Storage
   function loadConversation() {
@@ -371,13 +372,29 @@
       meta.appendChild(tag);
     }
     meta.appendChild(makeCopyButton(content));
+    // CSS shows Regenerate only on the last message in the chat.
+    meta.appendChild(makeActionButton("Regenerate", "regen-btn", "Get a different answer"));
+  }
+
+  /** A small text button handled by the delegated click listener on #messages. */
+  function makeActionButton(label, className, title) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `link-btn msg-action ${className}`;
+    btn.textContent = label;
+    btn.title = title;
+    return btn;
   }
 
   function appendMessage(msg) {
     const li = createMessageEl(msg.role === "user" ? "user" : "bot");
+    messageData.set(li, msg);
     if (msg.role === "user") {
       li.querySelector(".bubble").textContent = msg.content;
-      li.querySelector(".meta").textContent = formatTime(msg.time);
+      li.querySelector(".meta").replaceChildren(
+        formatTime(msg.time),
+        makeActionButton("Edit", "edit-btn", "Edit this message and send it again"),
+      );
     } else {
       fillBotMessage(li, msg);
     }
@@ -435,6 +452,7 @@
       },
       finish(msg) {
         done();
+        messageData.set(li, msg);
         const stick = isNearBottom();
         fillBotMessage(li, msg);
         if (stick) scrollToBottom();
@@ -536,17 +554,24 @@
     els.sendBtn.hidden = busy;
     els.stopBtn.hidden = !busy;
     els.newChatBtn.disabled = busy;
+    els.messages.classList.toggle("busy", busy); // hides Edit and Regenerate
     updateSendButton();
   }
 
   // ------------------------------------------------------------------ Flow
+  /** The messages before conversation[index], in the shape the API expects. */
+  function historyBefore(index) {
+    return conversation
+      .slice(0, index)
+      .slice(-CONFIG.maxHistory)
+      .map(({ role, content }) => ({ role, content }));
+  }
+
   async function submitMessage(text) {
     const message = text.trim().slice(0, CONFIG.maxLength);
     if (!message || pending) return;
 
-    const history = conversation
-      .slice(-CONFIG.maxHistory)
-      .map(({ role, content }) => ({ role, content }));
+    const history = historyBefore(conversation.length);
 
     const userMsg = { role: "user", content: message, time: Date.now() };
     conversation.push(userMsg);
@@ -624,6 +649,95 @@
     }
   }
 
+  /** Drops the last reply and asks again for the same user message. */
+  function regenerate(li) {
+    if (pending) return;
+    const last = conversation.length - 1;
+    const reply = messageData.get(li);
+    const question = conversation[last - 1];
+    if (reply !== conversation[last] || question?.role !== "user") return;
+
+    conversation.pop();
+    saveConversation();
+    li.remove();
+    requestReply(question.content, historyBefore(last - 1));
+  }
+
+  /** Swaps a user message's bubble for a small form to change and resend it. */
+  function startEdit(li) {
+    if (pending || li.classList.contains("editing")) return;
+    const msg = messageData.get(li);
+    const index = conversation.indexOf(msg);
+    if (index === -1) return;
+
+    const form = document.createElement("form");
+    form.className = "edit-form";
+
+    const textarea = document.createElement("textarea");
+    textarea.value = msg.content;
+    textarea.maxLength = CONFIG.maxLength;
+    textarea.setAttribute("aria-label", "Edit message");
+
+    const actions = document.createElement("div");
+    actions.className = "edit-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn btn-ghost btn-sm";
+    cancel.textContent = "Cancel";
+    const send = document.createElement("button");
+    send.type = "submit";
+    send.className = "btn btn-primary btn-sm";
+    send.textContent = "Send";
+    actions.append(cancel, send);
+
+    form.append(textarea);
+    if (index < conversation.length - 1) {
+      const note = document.createElement("p");
+      note.className = "edit-note";
+      note.textContent = "Sending replaces everything after this message.";
+      form.append(note);
+    }
+    form.append(actions);
+
+    const resize = () => {
+      textarea.style.height = "auto";
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 300)}px`;
+    };
+    const close = () => {
+      form.remove();
+      li.classList.remove("editing");
+    };
+
+    textarea.addEventListener("input", () => {
+      resize();
+      send.disabled = !textarea.value.trim();
+    });
+    textarea.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") close();
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+    cancel.addEventListener("click", close);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = textarea.value.trim();
+      if (!text || pending) return;
+      // Cut the conversation back to before this message, then send the new text.
+      conversation = conversation.slice(0, index);
+      saveConversation();
+      renderAll();
+      submitMessage(text);
+    });
+
+    li.classList.add("editing");
+    li.querySelector(".bubble-wrap").appendChild(form);
+    resize();
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
+
   function newChat() {
     if (pending) return;
     if (conversation.length && !confirm("Start a new chat? The current conversation will be cleared.")) return;
@@ -659,8 +773,12 @@
     if (btn) submitMessage(btn.textContent);
   });
 
-  // Copy buttons on code blocks (blocks are re-created while streaming, so delegate).
+  // Buttons inside messages (code blocks are re-created while streaming, so delegate).
   els.messages.addEventListener("click", (e) => {
+    const li = e.target.closest(".message");
+    if (e.target.closest(".edit-btn")) return startEdit(li);
+    if (e.target.closest(".regen-btn")) return regenerate(li);
+
     const btn = e.target.closest(".code-copy");
     if (!btn) return;
     const code = btn.closest(".code-block")?.querySelector("pre code");

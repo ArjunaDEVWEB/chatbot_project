@@ -539,6 +539,56 @@ textarea {
   text-decoration: underline;
 }
 
+/* Edit and Regenerate */
+/* Regenerate only makes sense on the newest reply. */
+.message:not(:last-child) .regen-btn,
+.messages.busy .msg-action {
+  display: none;
+}
+
+.message.editing .bubble,
+.message.editing .meta {
+  display: none;
+}
+
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, 70vw);
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.edit-form textarea {
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  line-height: 1.5;
+  max-height: 300px;
+}
+
+.edit-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-sm {
+  padding: 5px 12px;
+  font-size: 0.82rem;
+}
+
 /* Typing indicator */
 .typing {
   display: inline-flex;
