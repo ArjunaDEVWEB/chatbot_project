@@ -1,7 +1,7 @@
 {
   "name": "chatbot_project",
   "version": "1.0.0",
-  "description": "ArjunBOT: an AI chatbot powered by Google Gemini, with streaming replies and Markdown formatting.",
+  "description": "ArjunBOT: an AI chatbot powered by Google Gemini, with streaming replies, Markdown formatting and chat history saved in SQLite.",
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
@@ -12,6 +12,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "dependencies": {
     "@google/genai": "^3.9.0",
     "@highlightjs/cdn-assets": "^11.12.0",

@@ -6,6 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Database (holds users' chats)
+data/
+
 # Logs & OS files
 *.log
 npm-debug.log*
