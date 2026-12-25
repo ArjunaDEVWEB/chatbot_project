@@ -322,7 +322,9 @@
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "code-copy";
-    copy.textContent = "Copy";
+    copy.title = "Copy code";
+    copy.setAttribute("aria-label", "Copy code");
+    copy.append(makeIcon("copy"));
     header.append(label, copy);
 
     pre.replaceWith(block);
@@ -395,16 +397,58 @@
     }
     meta.appendChild(makeCopyButton(content));
     // CSS shows Regenerate only on the last message in the chat.
-    meta.appendChild(makeActionButton("Regenerate", "regen-btn", "Get a different answer"));
+    meta.appendChild(makeActionButton("regen-btn", "Get a different answer"));
   }
 
-  /** A small text button handled by the delegated click listener on #messages. */
-  function makeActionButton(label, className, title) {
+  function makeIcon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("action-icon");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+
+    const paths = {
+      edit: [
+        ["path", { d: "M4 20h4l11-11-4-4L4 16v4z" }],
+        ["path", { d: "M13.5 6.5l4 4" }],
+      ],
+      regenerate: [
+        ["path", { d: "M20 11a8 8 0 1 0-2.34 5.66" }],
+        ["path", { d: "M20 5v6h-6" }],
+      ],
+      copy: [
+        ["rect", { x: "8", y: "8", width: "11", height: "11", rx: "2" }],
+        ["path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" }],
+      ],
+    };
+
+    for (const [tagName, attributes] of paths[name] || []) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      if (tagName === "path") {
+        element.setAttribute("fill", "none");
+        element.setAttribute("stroke", "currentColor");
+        element.setAttribute("stroke-width", "2");
+        element.setAttribute("stroke-linecap", "round");
+        element.setAttribute("stroke-linejoin", "round");
+      } else {
+        element.setAttribute("fill", "none");
+        element.setAttribute("stroke", "currentColor");
+        element.setAttribute("stroke-width", "2");
+      }
+      svg.appendChild(element);
+    }
+    return svg;
+  }
+
+  /** A small icon button handled by the delegated click listener on #messages. */
+  function makeActionButton(className, title) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `link-btn msg-action ${className}`;
-    btn.textContent = label;
     btn.title = title;
+    btn.setAttribute("aria-label", title);
+    const iconName = className === "edit-btn" ? "edit" : "regenerate";
+    btn.append(makeIcon(iconName));
     return btn;
   }
 
@@ -415,7 +459,7 @@
       li.querySelector(".bubble").textContent = msg.content;
       li.querySelector(".meta").replaceChildren(
         formatTime(msg.time),
-        makeActionButton("Edit", "edit-btn", "Edit this message and send it again"),
+        makeActionButton("edit-btn", "Edit this message and send it again"),
       );
     } else {
       fillBotMessage(li, msg);
@@ -504,7 +548,9 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "link-btn";
-    btn.textContent = "Copy";
+    btn.setAttribute("aria-label", "Copy assistant reply");
+    btn.title = "Copy assistant reply";
+    btn.append(makeIcon("copy"));
     btn.addEventListener("click", () => copyText(text, btn));
     return btn;
   }
@@ -523,14 +569,19 @@
   }
 
   async function copyText(text, btn) {
-    const original = btn.textContent;
+    const original = btn.title || "Copy";
     try {
       await navigator.clipboard.writeText(text);
-      btn.textContent = "Copied";
+      btn.title = "Copied";
+      btn.setAttribute("aria-label", "Copied");
     } catch {
-      btn.textContent = "Copy failed";
+      btn.title = "Copy failed";
+      btn.setAttribute("aria-label", "Copy failed");
     }
-    setTimeout(() => (btn.textContent = original), 1500);
+    setTimeout(() => {
+      btn.title = original;
+      btn.setAttribute("aria-label", original);
+    }, 1500);
   }
 
   function appendError(message, onRetry) {
